@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expense Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root {
+    --bg: #0f0f1a; --card: rgba(255,255,255,0.04); --border: rgba(255,255,255,0.08);
+    --accent: #6366f1; --accent2: #8b5cf6; --text: #fff; --text2: rgba(255,255,255,0.6);
+    --text3: rgba(255,255,255,0.35); --text4: rgba(255,255,255,0.2);
+    --green: #22c55e; --red: #ef4444; --orange: #f59e0b; --pink: #f472b6; --radius: 12px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; min-height:100vh; }
+  button { font-family:inherit; cursor:pointer; }
+  input, select { font-family:inherit; outline:none; }
+  .header { padding:20px 24px 16px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--border); }
+  .header h1 { font-size:22px; font-weight:700; letter-spacing:-0.5px; }
+  .header .sub { font-size:12px; color:var(--text3); margin-top:2px; }
+  .header-right { display:flex; gap:8px; align-items:center; }
+  .dev-btn { background:rgba(255,255,255,0.06); border:none; color:#fff; border-radius:8px; padding:8px 12px; font-size:13px; transition:all 0.2s; }
+  .dev-btn.active { background:var(--accent); }
+  .logout-btn { background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.2); color:var(--red); border-radius:8px; padding:8px 12px; font-size:12px; }
+  .month-nav { display:flex; align-items:center; justify-content:center; gap:20px; padding:16px 0; }
+  .month-nav button { background:none; border:none; color:rgba(255,255,255,0.5); font-size:18px; cursor:pointer; }
+  .month-nav span { font-size:16px; font-weight:600; min-width:160px; text-align:center; }
+  .layout { display:flex; gap:20px; padding:0 24px; flex-wrap:wrap; }
+  .col-left { flex:2 1 400px; min-width:0; }
+  .col-right { flex:1 1 260px; min-width:220px; }
+  .tabs { display:flex; gap:4px; margin-bottom:16px; background:rgba(255,255,255,0.03); border-radius:10px; padding:4px; }
+  .tab { flex:1; padding:10px 0; border:none; border-radius:8px; font-size:13px; font-weight:600; background:transparent; color:rgba(255,255,255,0.45); transition:all 0.2s; }
+  .tab.active { background:var(--accent); color:#fff; }
+  .card { background:var(--card); border-radius:var(--radius); padding:16px; margin-bottom:12px; }
+  .card-bordered { border:1px solid var(--border); }
+  .card-title { font-size:13px; font-weight:600; color:var(--text2); margin-bottom:10px; }
+  .stats-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:16px; }
+  .stat { background:var(--card); border-radius:var(--radius); padding:14px 16px; }
+  .stat .label { font-size:11px; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
+  .stat .val { font-size:20px; font-weight:700; margin-top:4px; }
+  .input-field { background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:8px; padding:10px 14px; color:#fff; font-size:13px; width:100%; }
+  .input-field::placeholder { color:var(--text3); }
+  .input-field-lg { font-size:15px; font-weight:600; }
+  .input-field.disabled { opacity:0.3; pointer-events:none; }
+  select.input-field { appearance:none; }
+  select.input-field option { background:#1a1a2e; }
+  .btn-primary { background:var(--accent); border:none; border-radius:8px; padding:10px 24px; color:#fff; font-size:14px; font-weight:600; transition:all 0.2s; }
+  .btn-shared { background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:8px; padding:8px 16px; color:rgba(255,255,255,0.5); font-size:13px; font-weight:500; transition:all 0.2s; }
+  .btn-shared.active { background:rgba(244,114,182,0.15); border-color:var(--pink); color:var(--pink); }
+  .btn-sm { background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:6px; padding:4px 10px; color:var(--text3); font-size:11px; transition:all 0.2s; }
+  .btn-sm:hover { color:#fff; border-color:var(--accent); }
+  .tx-item { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:10px; padding:12px 14px; margin-bottom:6px; transition:background 0.2s; }
+  .tx-item:hover { background:rgba(255,255,255,0.06); }
+  .tx-icon { font-size:20px; width:32px; text-align:center; }
+  .tx-info { flex:1; min-width:0; cursor:pointer; }
+  .tx-name { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tx-meta { font-size:11px; color:var(--text3); margin-top:2px; }
+  .tx-amount { font-size:15px; font-weight:700; white-space:nowrap; }
+  .tx-del { background:none; border:none; color:var(--text4); font-size:16px; padding:4px 8px; cursor:pointer; }
+  .cat-bar-row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .cat-bar-icon { font-size:18px; width:28px; }
+  .cat-bar-info { flex:1; }
+  .cat-bar-header { display:flex; justify-content:space-between; font-size:13px; margin-bottom:4px; }
+  .cat-bar-track { height:5px; background:rgba(255,255,255,0.08); border-radius:4px; overflow:hidden; }
+  .cat-bar-fill { height:100%; border-radius:4px; transition:width 0.5s; }
+  .fixed-row { display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); font-size:13px; align-items:center; }
+  .export-row { display:flex; gap:10px; margin-bottom:12px; }
+  .btn-export-primary { flex:1; background:linear-gradient(135deg,#6366f1,#8b5cf6); border:none; border-radius:10px; padding:14px; color:#fff; font-size:13px; font-weight:600; cursor:pointer; }
+  .btn-export-secondary { flex:1; background:rgba(255,255,255,0.06); border:1px solid var(--border); border-radius:10px; padding:14px; color:#fff; font-size:13px; font-weight:600; cursor:pointer; }
+  .budget-card { background:var(--card); border-radius:14px; padding:20px; margin-bottom:12px; border:1px solid var(--border); }
+  .budget-circles { display:flex; align-items:flex-start; justify-content:center; gap:8px; flex-wrap:wrap; }
+  .mini-circle-wrap { text-align:center; }
+  .loan-card { background:rgba(255,255,255,0.04); border-radius:10px; padding:12px 14px; margin-bottom:8px; }
+  .loan-header { display:flex; justify-content:space-between; margin-bottom:6px; align-items:center; }
+  .loan-name { color:rgba(255,255,255,0.85); font-size:13px; font-weight:600; }
+  .loan-amt { color:var(--text3); font-size:12px; }
+  .loan-track { background:rgba(255,255,255,0.08); border-radius:6px; height:6px; overflow:hidden; }
+  .loan-fill { height:100%; background:linear-gradient(90deg,#6366f1,#8b5cf6); border-radius:6px; transition:width 0.5s; }
+  .loan-monthly { color:var(--text3); font-size:11px; margin-top:4px; display:flex; justify-content:space-between; align-items:center; }
+  .modal-overlay { position:fixed; inset:0; background:rgba(0,0,0,0.7); z-index:100; display:none; justify-content:center; align-items:flex-start; padding-top:40px; overflow-y:auto; }
+  .modal-overlay.open { display:flex; }
+  .modal { background:#1a1a2e; border-radius:16px; padding:24px; max-width:560px; width:90%; max-height:85vh; overflow-y:auto; border:1px solid var(--border); }
+  .modal-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+  .modal-header h2 { font-size:18px; font-weight:700; }
+  .modal-close { background:none; border:none; color:var(--text3); font-size:20px; cursor:pointer; }
+  .dev-section { margin-bottom:20px; }
+  .dev-label { font-size:13px; font-weight:600; margin-bottom:8px; color:var(--accent); }
+  .dev-row { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .dev-item { display:flex; justify-content:space-between; align-items:center; padding:6px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .cat-chip { display:inline-flex; align-items:center; gap:4px; background:rgba(255,255,255,0.06); border-radius:6px; padding:6px 10px; font-size:12px; margin:0 6px 6px 0; }
+  .cat-chip button { background:none; border:none; color:var(--text4); font-size:14px; margin-left:4px; cursor:pointer; }
+  .btn-danger { background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); border-radius:8px; padding:10px; color:var(--red); font-size:12px; flex:1; cursor:pointer; }
+  .btn-add { background:var(--accent); border:none; border-radius:8px; padding:8px 16px; color:#fff; font-size:13px; cursor:pointer; }
+  .empty { color:var(--text4); font-size:13px; padding:20px; text-align:center; }
+  .edit-form { background:rgba(99,102,241,0.08); border:1px solid rgba(99,102,241,0.3); border-radius:10px; padding:16px; margin-bottom:8px; }
+  .gift-tag { display:inline-block; background:rgba(234,179,8,0.15); color:#eab308; font-size:10px; padding:2px 6px; border-radius:4px; font-weight:600; margin-left:6px; }
+  /* Auth screen */
+  .auth-screen { display:flex; justify-content:center; align-items:center; min-height:100vh; padding:24px; }
+  .auth-box { background:rgba(255,255,255,0.04); border:1px solid var(--border); border-radius:16px; padding:32px; max-width:380px; width:100%; }
+  .auth-box h1 { font-size:24px; font-weight:700; margin-bottom:4px; }
+  .auth-box .sub { color:var(--text3); font-size:13px; margin-bottom:24px; }
+  .auth-box .input-field { margin-bottom:12px; }
+  .auth-box .btn-primary { width:100%; margin-top:4px; padding:12px; }
+  .auth-toggle { color:var(--accent); background:none; border:none; font-size:13px; margin-top:16px; text-decoration:underline; }
+  .auth-error { color:var(--red); font-size:12px; margin-top:8px; }
+  .saving-indicator { position:fixed; top:12px; right:12px; background:rgba(99,102,241,0.9); color:#fff; font-size:11px; padding:6px 12px; border-radius:6px; opacity:0; transition:opacity 0.3s; z-index:200; pointer-events:none; }
+  .saving-indicator.show { opacity:1; }
+  @media (max-width:700px) {
+    .layout { flex-direction:column; padding:0 12px; }
+    .col-right { order:-1; }
+    .stats-grid { grid-template-columns:1fr 1fr; }
+    .budget-circles { flex-direction:column; align-items:center; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Saving indicator -->
+<div class="saving-indicator" id="savingIndicator">💾 Opslaan...</div>
+
+<!-- Auth screen -->
+<div id="authScreen" class="auth-screen">
+  <div class="auth-box">
+    <h1>💰 Tracker</h1>
+    <div class="sub">Log in of maak een account aan</div>
+    <input class="input-field" type="email" placeholder="Email" id="authEmail">
+    <input class="input-field" type="password" placeholder="Wachtwoord" id="authPass">
+    <button class="btn-primary" id="authBtn" onclick="handleAuth()">Inloggen</button>
+    <button class="auth-toggle" id="authToggle" onclick="toggleAuthMode()">Nog geen account? Registreer</button>
+    <div class="auth-error" id="authError"></div>
+  </div>
+</div>
+
+<!-- Main app (hidden until logged in) -->
+<div id="appScreen" style="display:none">
+<div class="header">
+  <div><h1>💰 Tracker</h1><div class="sub">Persoonlijke financiën</div></div>
+  <div class="header-right">
+    <button class="dev-btn" id="devToggle" onclick="toggleDev()">⚙️ Dev</button>
+    <button class="logout-btn" onclick="handleLogout()">Uitloggen</button>
+  </div>
+</div>
+
+<div class="month-nav">
+  <button onclick="changeMonth(-1)">◀</button>
+  <span id="monthLabel"></span>
+  <button onclick="changeMonth(1)">▶</button>
+</div>
+
+<div class="layout">
+  <div class="col-left">
+    <div class="tabs">
+      <button class="tab active" data-view="dashboard" onclick="switchView('dashboard',this)">📊 Dashboard</button>
+      <button class="tab" data-view="transactions" onclick="switchView('transactions',this)">📝 Invoer</button>
+      <button class="tab" data-view="overview" onclick="switchView('overview',this)">📈 Maand</button>
+      <button class="tab" data-view="yearly" onclick="switchView('yearly',this)">📅 Jaar</button>
+    </div>
+    <div id="viewDashboard"></div>
+    <div id="viewTransactions" style="display:none"></div>
+    <div id="viewOverview" style="display:none"></div>
+    <div id="viewYearly" style="display:none"></div>
+  </div>
+  <div class="col-right">
+    <div class="budget-card" id="budgetCircle"></div>
+    <div class="card card-bordered" id="loansPanel"></div>
+  </div>
+</div>
+</div>
+
+<div class="modal-overlay" id="devModal" onclick="if(event.target===this)toggleDev()">
+  <div class="modal">
+    <div class="modal-header"><h2>⚙️ Dev Modus</h2><button class="modal-close" onclick="toggleDev()">✕</button></div>
+    <div id="devContent"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="editModal" onclick="if(event.target===this)closeEdit()">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><h2>✏️ Bewerk transactie</h2><button class="modal-close" onclick="closeEdit()">✕</button></div>
+    <div id="editContent"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="editLoanModal" onclick="if(event.target===this)closeEditLoan()">
+  <div class="modal" style="max-width:420px">
+    <div class="modal-header"><h2>✏️ Bewerk lening</h2><button class="modal-close" onclick="closeEditLoan()">✕</button></div>
+    <div id="editLoanContent"></div>
+  </div>
+</div>
+
+<script>
+// ============================================
+// SUPABASE CONFIG
+// ============================================
+const SUPABASE_URL = 'https://mkbzfkkafpxpyjwxucwe.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1rYnpma2thZnB4cHlqd3h1Y3dlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU2NTg2MTEsImV4cCI6MjA5MTIzNDYxMX0.XSNVy8J8YG9P6RqZapIuu6UAWqWT6kUGZD6EUz4fZwk';
+
+// Try to init Supabase
+let db;
+try {
+  const createFn = window.supabase?.createClient;
+  if (!createFn) throw new Error('Supabase library niet geladen. Check je internetverbinding.');
+  db = createFn(SUPABASE_URL, SUPABASE_KEY);
+  console.log('Supabase connected!');
+} catch(e) {
+  console.error('Supabase init error:', e);
+  document.body.innerHTML = `<div style="display:flex;justify-content:center;align-items:center;height:100vh;color:#ef4444;font-family:sans-serif;padding:24px;text-align:center"><div><h2>Kon geen verbinding maken</h2><p style="margin-top:8px;color:#999">${e.message}</p><p style="margin-top:8px;color:#666;font-size:13px">Probeer de pagina te herladen (F5)</p></div></div>`;
+}
+
+// ============================================
+// CONSTANTS
+// ============================================
+const MONTHS_NL=["Januari","Februari","Maart","April","Mei","Juni","Juli","Augustus","September","Oktober","November","December"];
+const DEFAULT_CATEGORIES=[
+  {id:"groceries",name:"Boodschappen",icon:"🛒",color:"#4CAF50"},
+  {id:"transport",name:"Vervoer",icon:"🚗",color:"#2196F3"},
+  {id:"food",name:"Eten & Drinken",icon:"🍽️",color:"#FF9800"},
+  {id:"entertainment",name:"Entertainment",icon:"🎬",color:"#9C27B0"},
+  {id:"utilities",name:"Utilities",icon:"💡",color:"#607D8B"},
+  {id:"subscriptions",name:"Subscriptions",icon:"🔁",color:"#E91E63"},
+  {id:"shopping",name:"Shopping",icon:"🛍️",color:"#00BCD4"},
+  {id:"health",name:"Gezondheid",icon:"💊",color:"#F44336"},
+  {id:"investments",name:"Beleggingen",icon:"📈",color:"#8BC34A"},
+  {id:"other",name:"Overig",icon:"📦",color:"#795548"},
+];
+
+const DEFAULT_MONTH_DATA = { budget: 0, budgetGroceries: 0, budgetFestivals: 0, incomes: [{ name: "Salaris", amount: 0 }], gifts: [], fixedExpenses: [], budgetCategories: {} };
+
+// ============================================
+// STATE
+// ============================================
+let state = {
+  month: new Date().getMonth(), year: new Date().getFullYear(),
+  view: "dashboard", devOpen: false, settings: null,
+  transactions: [], loans: [], monthData: null,
+  amt: "", cat: "", shared: false, desc: "", myShare: "",
+  editingTx: null, editingLoan: null,
+  userId: null, authMode: 'login',
+};
+
+// ============================================
+// AUTH
+// ============================================
+let authMode = 'login';
+function toggleAuthMode() {
+  authMode = authMode === 'login' ? 'register' : 'login';
+  document.getElementById('authBtn').textContent = authMode === 'login' ? 'Inloggen' : 'Registreren';
+  document.getElementById('authToggle').textContent = authMode === 'login' ? 'Nog geen account? Registreer' : 'Al een account? Log in';
+  document.getElementById('authError').textContent = '';
+}
+
+async function handleAuth() {
+  const email = document.getElementById('authEmail').value.trim();
+  const pass = document.getElementById('authPass').value;
+  const errEl = document.getElementById('authError');
+  errEl.textContent = '';
+  errEl.style.color = 'var(--red)';
+  if (!email || !pass) { errEl.textContent = 'Vul email en wachtwoord in'; return; }
+  if (pass.length < 6) { errEl.textContent = 'Wachtwoord moet minimaal 6 tekens zijn'; return; }
+  if (!db) { errEl.textContent = 'Supabase niet geladen - herlaad de pagina'; return; }
+  
+  document.getElementById('authBtn').disabled = true;
+  document.getElementById('authBtn').textContent = 'Even geduld...';
+
+  try {
+    let result;
+    if (authMode === 'register') {
+      result = await db.auth.signUp({ email, password: pass });
+      console.log('Register result:', JSON.stringify(result));
+      if (result.error) throw result.error;
+      if (result.data?.user && !result.data.session) {
+        errEl.style.color = 'var(--green)';
+        errEl.textContent = 'Account aangemaakt! Check je email voor een bevestigingslink.';
+        document.getElementById('authBtn').disabled = false;
+        document.getElementById('authBtn').textContent = 'Registreren';
+        return;
+      }
+      // Some Supabase projects auto-confirm, so we might have a session already
+      if (result.data?.session) {
+        state.userId = result.data.user.id;
+        await showApp();
+        return;
+      }
+    } else {
+      result = await db.auth.signInWithPassword({ email, password: pass });
+      console.log('Login result:', JSON.stringify(result));
+      if (result.error) throw result.error;
+    }
+    state.userId = result.data.user.id;
+    await showApp();
+  } catch (e) {
+    console.error('Auth error:', e);
+    errEl.style.color = 'var(--red)';
+    const msg = e.message || e.msg || 'Er ging iets mis';
+    // Translate common Supabase errors
+    if (msg.includes('Invalid login')) errEl.textContent = 'Onjuist email of wachtwoord';
+    else if (msg.includes('already registered')) errEl.textContent = 'Dit email is al geregistreerd. Probeer in te loggen.';
+    else if (msg.includes('Email not confirmed')) errEl.textContent = 'Check je email voor de bevestigingslink';
+    else errEl.textContent = msg;
+  }
+  document.getElementById('authBtn').disabled = false;
+  document.getElementById('authBtn').textContent = authMode === 'login' ? 'Inloggen' : 'Registreren';
+}
+
+async function handleLogout() {
+  await db.auth.signOut();
+  state.userId = null;
+  document.getElementById('appScreen').style.display = 'none';
+  document.getElementById('authScreen').style.display = 'flex';
+}
+
+async function showApp() {
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('appScreen').style.display = '';
+  await loadAll();
+  render();
+}
+
+// ============================================
+// SUPABASE DATA LAYER
+// ============================================
+function showSaving() {
+  const el = document.getElementById('savingIndicator');
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 800);
+}
+
+async function dbLoadSettings() {
+  const { data } = await db.from('user_settings').select('settings').eq('user_id', state.userId).single();
+  if (data?.settings) return data.settings;
+  return { categories: [...DEFAULT_CATEGORIES], fixedExpenses: [] };
+}
+
+async function dbSaveSettings(s) {
+  showSaving();
+  await db.from('user_settings').upsert({ user_id: state.userId, settings: s }, { onConflict: 'user_id' });
+}
+
+async function dbLoadMonthData(year, month) {
+  const { data } = await db.from('month_data').select('data').eq('user_id', state.userId).eq('year', year).eq('month', month).single();
+  if (data?.data) {
+    const m = data.data;
+    if (!m.fixedExpenses) m.fixedExpenses = [];
+    if (!m.budgetCategories) m.budgetCategories = {};
+    return m;
+  }
+  return { ...DEFAULT_MONTH_DATA, incomes: [{ name: "Salaris", amount: 0 }], gifts: [], fixedExpenses: [], budgetCategories: {} };
+}
+
+async function dbSaveMonthData(year, month, d) {
+  showSaving();
+  await db.from('month_data').upsert({ user_id: state.userId, year, month, data: d }, { onConflict: 'user_id,year,month' });
+}
+
+async function dbLoadTx(year, month) {
+  const { data } = await db.from('transactions').select('tx_data').eq('user_id', state.userId).eq('year', year).eq('month', month).single();
+  return data?.tx_data || [];
+}
+
+async function dbSaveTx(year, month, tx) {
+  showSaving();
+  await db.from('transactions').upsert({ user_id: state.userId, year, month, tx_data: tx }, { onConflict: 'user_id,year,month' });
+}
+
+async function dbLoadLoans() {
+  const { data } = await db.from('loans').select('loans_data').eq('user_id', state.userId).single();
+  return data?.loans_data || [];
+}
+
+async function dbSaveLoans(l) {
+  showSaving();
+  await db.from('loans').upsert({ user_id: state.userId, loans_data: l }, { onConflict: 'user_id' });
+}
+
+// ============================================
+// LOAD / SAVE WRAPPERS (replace localStorage)
+// ============================================
+async function loadAll() {
+  state.settings = await dbLoadSettings();
+  state.monthData = await dbLoadMonthData(state.year, state.month);
+  state.transactions = await dbLoadTx(state.year, state.month);
+  state.loans = await dbLoadLoans();
+}
+
+async function saveSettings(s) {
+  state.settings = s;
+  await dbSaveSettings(s);
+}
+
+async function saveMonthData(m) {
+  state.monthData = m;
+  await dbSaveMonthData(state.year, state.month, m);
+}
+
+async function saveTx(tx) {
+  state.transactions = tx;
+  await dbSaveTx(state.year, state.month, tx);
+}
+
+async function saveLoans(l) {
+  state.loans = l;
+  await dbSaveLoans(l);
+}
+
+// ============================================
+// INIT
+// ============================================
+async function init() {
+  // Check if already logged in
+  const { data: { session } } = await db.auth.getSession();
+  if (session?.user) {
+    state.userId = session.user.id;
+    await showApp();
+  }
+  // Listen for auth changes
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === 'SIGNED_IN' && session?.user) {
+      state.userId = session.user.id;
+      showApp();
+    }
+  });
+}
+
+async function changeMonth(d) {
+  state.month += d;
+  if (state.month < 0) { state.month = 11; state.year--; }
+  if (state.month > 11) { state.month = 0; state.year++; }
+  state.monthData = await dbLoadMonthData(state.year, state.month);
+  state.transactions = await dbLoadTx(state.year, state.month);
+  render();
+}
+
+function switchView(v, btn) {
+  state.view = v;
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  render();
+}
+
+function toggleDev() {
+  state.devOpen = !state.devOpen;
+  document.getElementById('devModal').classList.toggle('open', state.devOpen);
+  document.getElementById('devToggle').classList.toggle('active', state.devOpen);
+  if (state.devOpen) renderDev();
+}
+
+// ============================================
+// STATS & DRAWING (unchanged logic)
+// ============================================
+function getStats() {
+  const tx = state.transactions, s = state.settings, md = state.monthData;
+  const totalSpent = tx.reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+  const fixedTotal = md.fixedExpenses ? md.fixedExpenses.reduce((a, f) => a + f.amount, 0) : s.fixedExpenses.reduce((a, f) => a + f.amount, 0);
+  const totalIncome = md.incomes.reduce((a, i) => a + i.amount, 0);
+  const totalGifts = md.gifts.reduce((a, g) => a + g.amount, 0);
+  const allSpent = totalSpent + fixedTotal;
+  const loanTotal = state.loans.reduce((a, l) => a + l.remaining, 0);
+  const sharedTotal = tx.filter(t => t.shared).reduce((a, t) => a + t.amount, 0);
+  const personalTotal = tx.filter(t => !t.shared).reduce((a, t) => a + t.amount, 0);
+  const myShareTotal = tx.filter(t => t.shared).reduce((a, t) => a + (t.myShare != null ? t.myShare : t.amount), 0);
+  const catBreakdown = s.categories.map(c => {
+    const sum = tx.filter(t => t.category === c.id).reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+    return { ...c, total: sum };
+  }).filter(c => c.total > 0).sort((a, b) => b.total - a.total);
+  const groceriesSpent = tx.filter(t => t.category === 'groceries').reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+  const festivalsSpent = tx.filter(t => t.category === 'entertainment').reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+  return { totalSpent, fixedTotal, totalIncome, totalGifts, allSpent, loanTotal, sharedTotal, personalTotal, myShareTotal, catBreakdown, groceriesSpent, festivalsSpent };
+}
+
+function drawCircle(cx, cy, r, spent, budget, size) {
+  const pct = budget > 0 ? Math.min(1, spent / budget) : 0;
+  const rem = budget - spent;
+  const circ = 2 * Math.PI * r, offset = circ * (1 - pct), hue = (1 - pct) * 120;
+  const col = rem < 0 ? 'var(--red)' : `hsl(${hue},70%,50%)`;
+  const bg2 = rem < 0 ? 'hsl(0,20%,18%)' : `hsl(${hue},20%,18%)`;
+  const fs1 = size === 'big' ? 22 : 13, fs2 = size === 'big' ? 11 : 9, fs3 = size === 'big' ? 12 : 9;
+  const w = size === 'big' ? 180 : 100, sw = size === 'big' ? 12 : 7;
+  const remText = rem < 0 ? `-€${Math.abs(rem).toFixed(0)}` : `€${rem.toFixed(0)}`;
+  const remColor = rem < 0 ? 'var(--red)' : 'white';
+  return `<svg width="${w}" height="${w}" viewBox="0 0 ${w} ${w}">
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="${sw}"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${bg2}" stroke-width="${sw}" stroke-dasharray="${circ}" stroke-dashoffset="0" stroke-linecap="round" transform="rotate(-90 ${cx} ${cy})"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${circ}" stroke-dashoffset="${offset}" stroke-linecap="round" transform="rotate(-90 ${cx} ${cy})" style="transition:all 0.8s ease"/>
+    <text x="${cx}" y="${cy - (size==='big'?10:5)}" text-anchor="middle" fill="${remColor}" font-size="${fs1}" font-weight="700" font-family="DM Sans,sans-serif">${remText}</text>
+    <text x="${cx}" y="${cy + (size==='big'?12:8)}" text-anchor="middle" fill="rgba(255,255,255,0.4)" font-size="${fs2}" font-family="DM Sans,sans-serif">van €${budget}</text>
+    ${size==='big'?`<text x="${cx}" y="${cy+30}" text-anchor="middle" fill="${col}" font-size="${fs3}" font-weight="600" font-family="DM Sans,sans-serif">${(pct*100).toFixed(0)}% gebruikt</text>`:''}
+  </svg>`;
+}
+
+// ============================================
+// RENDER (same as before)
+// ============================================
+function render() {
+  const { totalSpent, fixedTotal, totalIncome, totalGifts, allSpent, loanTotal, sharedTotal, personalTotal, myShareTotal, catBreakdown, groceriesSpent, festivalsSpent } = getStats();
+  const md = state.monthData;
+  document.getElementById('monthLabel').textContent = `${MONTHS_NL[state.month]} ${state.year}`;
+  document.getElementById('viewDashboard').style.display = state.view === 'dashboard' ? '' : 'none';
+  document.getElementById('viewTransactions').style.display = state.view === 'transactions' ? '' : 'none';
+  document.getElementById('viewOverview').style.display = state.view === 'overview' ? '' : 'none';
+  document.getElementById('viewYearly').style.display = state.view === 'yearly' ? '' : 'none';
+
+  if (state.view === 'dashboard') {
+    const net = totalIncome + totalGifts - allSpent;
+    document.getElementById('viewDashboard').innerHTML = `
+      <div class="stats-grid">
+        ${[
+          { l: "Inkomen", v: `€${(totalIncome + totalGifts).toFixed(0)}`, c: "var(--green)" },
+          { l: "Vaste lasten", v: `€${fixedTotal.toFixed(0)}`, c: "var(--orange)" },
+          { l: "Uitgaven", v: `€${totalSpent.toFixed(0)}`, c: "var(--red)" },
+          { l: "Netto", v: `€${net.toFixed(0)}`, c: net >= 0 ? "var(--green)" : "var(--red)" },
+        ].map(s => `<div class="stat"><div class="label">${s.l}</div><div class="val" style="color:${s.c}">${s.v}</div></div>`).join("")}
+      </div>
+      <div class="card"><div class="card-title">Persoonlijk vs Gedeeld</div>
+        <div style="display:flex;gap:16px;font-size:13px;flex-wrap:wrap">
+          <div><span style="color:#818cf8">●</span> Persoonlijk: <b>€${personalTotal.toFixed(2)}</b></div>
+          <div><span style="color:var(--pink)">●</span> Gedeeld: <b>€${sharedTotal.toFixed(2)}</b> (mijn deel: €${myShareTotal.toFixed(2)})</div>
+        </div>
+      </div>
+      <div class="card"><div class="card-title">Top Categorieën</div>
+        ${catBreakdown.length === 0 ? '<div class="empty">Nog geen uitgaven deze maand</div>' : ''}
+        ${catBreakdown.slice(0, 5).map(c => `<div class="cat-bar-row"><span class="cat-bar-icon">${c.icon}</span><div class="cat-bar-info"><div class="cat-bar-header"><span>${c.name}</span><span style="font-weight:600">€${c.total.toFixed(2)}</span></div><div class="cat-bar-track"><div class="cat-bar-fill" style="width:${totalSpent > 0 ? (c.total / totalSpent * 100) : 0}%;background:${c.color}"></div></div></div></div>`).join("")}
+      </div>`;
+  }
+
+  if (state.view === 'transactions') {
+    const cats = state.settings.categories;
+    document.getElementById('viewTransactions').innerHTML = `
+      <div class="card card-bordered" style="padding:20px;margin-bottom:16px">
+        <div style="font-size:14px;font-weight:600;margin-bottom:14px">Nieuwe uitgave</div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <input class="input-field input-field-lg" style="flex:1 1 100px" type="number" step="0.01" placeholder="Bedrag" id="fAmt" value="${state.amt}">
+          <select class="input-field" style="flex:1 1 150px" id="fCat">
+            <option value="">Categorie...</option>
+            ${cats.map(c => `<option value="${c.id}" ${state.cat === c.id ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join("")}
+          </select>
+        </div>
+        <div style="margin-bottom:12px"><input class="input-field" placeholder="Omschrijving (optioneel)" id="fDesc" value="${esc(state.desc)}"></div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+          <button class="btn-shared ${state.shared ? 'active' : ''}" onclick="toggleShared()">${state.shared ? '🤝 Gedeeld' : '👤 Persoonlijk'}</button>
+          <input class="input-field ${state.shared ? '' : 'disabled'}" style="width:150px" type="number" step="0.01" placeholder="Mijn aandeel (€)" id="fMyShare" value="${state.myShare}" ${state.shared ? '' : 'disabled'}>
+          <button class="btn-primary" style="margin-left:auto" onclick="addTx()">+ Toevoegen</button>
+        </div>
+      </div>
+      <div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:8px">Transacties (${state.transactions.length}) <span style="font-weight:400;color:var(--text3)">· klik om te bewerken</span></div>
+      ${state.transactions.length === 0 ? '<div class="empty">Nog geen transacties deze maand</div>' : ''}
+      ${state.transactions.map(t => {
+        const c = cats.find(x => x.id === t.category);
+        return `<div class="tx-item">
+          <span class="tx-icon">${c?.icon || '📦'}</span>
+          <div class="tx-info" onclick="openEdit(${t.id})">
+            <div class="tx-name">${esc(t.description || c?.name || 'Onbekend')}</div>
+            <div class="tx-meta">${new Date(t.date).toLocaleDateString('nl-NL')} · ${t.shared ? `Gedeeld${t.myShare != null ? ` (mijn: €${t.myShare})` : ''}` : 'Persoonlijk'}</div>
+          </div>
+          <div class="tx-amount">€${t.amount.toFixed(2)}</div>
+          <button class="tx-del" onclick="deleteTx(${t.id})">✕</button>
+        </div>`;
+      }).join("")}`;
+    bindInputs();
+  }
+
+  if (state.view === 'overview') {
+    document.getElementById('viewOverview').innerHTML = `
+      <div class="card"><div class="card-title">Inkomen</div>
+        ${md.incomes.map((inc, i) => `<div class="fixed-row"><span>${esc(inc.name)}</span><span style="font-weight:600">€${inc.amount.toFixed(2)}</span></div>`).join("")}
+        ${md.gifts.length > 0 ? '<div style="margin-top:8px;font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">Giften</div>' : ''}
+        ${md.gifts.map(g => `<div class="fixed-row"><span>${esc(g.name)} <span class="gift-tag">Gift</span></span><span style="font-weight:600;color:#eab308">€${g.amount.toFixed(2)}</span></div>`).join("")}
+        <div class="fixed-row" style="font-weight:700;font-size:14px;border:none;padding-top:10px">
+          <span>Totaal</span><span>€${(totalIncome + totalGifts).toFixed(2)}${totalGifts > 0 ? ` <span style="font-weight:400;font-size:12px;color:var(--text3)">(incl. €${totalGifts.toFixed(2)} giften)</span>` : ''}</span>
+        </div>
+      </div>
+      <div class="card"><div class="card-title">Alle Categorieën</div>
+        ${catBreakdown.map(c => `<div class="fixed-row"><span>${c.icon} ${c.name}</span><span style="font-size:14px;font-weight:600">€${c.total.toFixed(2)}</span></div>`).join("")}
+        ${catBreakdown.length === 0 ? '<div class="empty">Nog geen uitgaven</div>' : ''}
+        ${catBreakdown.length > 0 ? `<div class="fixed-row" style="font-weight:700;font-size:14px;border:none;padding-top:10px"><span>Totaal uitgaven</span><span>€${totalSpent.toFixed(2)}</span></div>` : ''}
+      </div>
+      <div class="card"><div class="card-title">Vaste Lasten</div>
+        ${(md.fixedExpenses || []).length === 0 ? '<div style="color:var(--text3);font-size:13px">Stel vaste lasten in via Dev modus</div>' : ''}
+        ${(md.fixedExpenses || []).map(f => `<div class="fixed-row"><span>${esc(f.name)}</span><span style="font-weight:600">€${f.amount.toFixed(2)}</span></div>`).join("")}
+        ${(md.fixedExpenses || []).length > 0 ? `<div class="fixed-row" style="font-weight:700;font-size:14px;border:none;padding-top:10px"><span>Totaal</span><span>€${fixedTotal.toFixed(2)}</span></div>` : ''}
+      </div>
+      <div class="export-row">
+        <button class="btn-export-primary" onclick="exportSummary()">📊 Export Summary (HTML)</button>
+        <button class="btn-export-secondary" onclick="exportCSV()">📁 Export Excel (CSV)</button>
+      </div>`;
+  }
+
+  if (state.view === 'yearly') { renderYearly(); }
+
+  renderBudget(totalSpent, groceriesSpent, festivalsSpent);
+  renderLoans(loanTotal);
+}
+
+// ============================================
+// YEARLY
+// ============================================
+async function getYearlyStats(year) {
+  const s = state.settings;
+  let totalBudget = 0, totalSpent = 0;
+  const subBudgetYearly = {};
+  const catTotals = {};
+  const allTx = [];
+
+  for (let m = 0; m < 12; m++) {
+    const { data: mdRow } = await db.from('month_data').select('data').eq('user_id', state.userId).eq('year', year).eq('month', m).single();
+    const md = mdRow?.data;
+    if (!md) continue;
+
+    const { data: txRow } = await db.from('transactions').select('tx_data').eq('user_id', state.userId).eq('year', year).eq('month', m).single();
+    const tx = txRow?.tx_data || [];
+
+    const hasActivity = tx.length > 0 || (md.budget && md.budget !== 0) || (md.fixedExpenses && md.fixedExpenses.length > 0) || (md.incomes && md.incomes.some(i => i.amount > 0));
+    if (hasActivity) totalBudget += md.budget || 0;
+
+    const monthSpent = tx.reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+    totalSpent += monthSpent;
+    allTx.push(...tx);
+
+    Object.keys(md).filter(k => k.startsWith('subBudget_')).forEach(k => {
+      const id = k.replace('subBudget_', '');
+      const budget = md[k] || 0;
+      const label = md['subBudgetLabel_' + id] || id;
+      const assignedCats = (md.budgetCategories && md.budgetCategories[id]) || [];
+      const catSpent = tx.filter(t => assignedCats.includes(t.category)).reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+      const groupKey = label.toLowerCase().trim();
+      if (!subBudgetYearly[groupKey]) subBudgetYearly[groupKey] = { label, budget: 0, spent: 0 };
+      subBudgetYearly[groupKey].budget += budget;
+      subBudgetYearly[groupKey].spent += catSpent;
+    });
+
+    if (md.budgetGroceries > 0) {
+      const gKey = '🛒 boodschappen';
+      if (!subBudgetYearly[gKey]) subBudgetYearly[gKey] = { label: '🛒 Boodschappen', budget: 0, spent: 0 };
+      subBudgetYearly[gKey].budget += md.budgetGroceries;
+      subBudgetYearly[gKey].spent += tx.filter(t => t.category === 'groceries').reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+    }
+    if (md.budgetFestivals > 0) {
+      const fKey = '🎉 festivals';
+      if (!subBudgetYearly[fKey]) subBudgetYearly[fKey] = { label: '🎉 Festivals', budget: 0, spent: 0 };
+      subBudgetYearly[fKey].budget += md.budgetFestivals;
+      subBudgetYearly[fKey].spent += tx.filter(t => t.category === 'entertainment').reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+    }
+
+    tx.forEach(t => {
+      const amt = t.shared && t.myShare != null ? t.myShare : t.amount;
+      if (!catTotals[t.category]) catTotals[t.category] = 0;
+      catTotals[t.category] += amt;
+    });
+  }
+
+  const catBreakdown = s.categories.map(c => ({ ...c, total: catTotals[c.id] || 0 })).filter(c => c.total > 0).sort((a, b) => b.total - a.total);
+  return { totalBudget, totalSpent, subBudgets: Object.values(subBudgetYearly), catBreakdown, allTx };
+}
+
+async function renderYearly() {
+  const year = state.year;
+  document.getElementById('viewYearly').innerHTML = '<div class="empty">Jaaroverzicht laden...</div>';
+  const { totalBudget, totalSpent, subBudgets, catBreakdown } = await getYearlyStats(year);
+
+  let circlesHtml = `<div style="display:flex;align-items:flex-start;justify-content:center;gap:16px;flex-wrap:wrap;margin-bottom:24px">`;
+  circlesHtml += `<div style="text-align:center">${drawCircle(90, 90, 70, totalSpent, totalBudget, 'big')}<div style="font-size:11px;color:var(--text3);margin-top:4px">Totaal</div></div>`;
+  subBudgets.forEach(sb => {
+    if (sb.budget > 0) {
+      circlesHtml += `<div style="text-align:center">${drawCircle(90, 90, 70, sb.spent, sb.budget, 'big')}<div style="font-size:11px;color:var(--text3);margin-top:4px">${esc(sb.label)}</div></div>`;
+    }
+  });
+  circlesHtml += `</div>`;
+
+  const maxCat = catBreakdown.length > 0 ? catBreakdown[0].total : 1;
+
+  document.getElementById('viewYearly').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+      <div style="font-size:16px;font-weight:700">📅 Jaaroverzicht ${year}</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn-sm" style="padding:6px 12px;font-size:12px" onclick="state.year--;renderYearly()">◀ ${year - 1}</button>
+        <button class="btn-sm" style="padding:6px 12px;font-size:12px" onclick="state.year++;renderYearly()">${year + 1} ▶</button>
+      </div>
+    </div>
+    ${circlesHtml}
+    <div class="card"><div class="card-title">Top Categorieën (heel ${year})</div>
+      ${catBreakdown.length === 0 ? '<div class="empty">Nog geen uitgaven dit jaar</div>' : ''}
+      ${catBreakdown.map(c => `<div class="cat-bar-row"><span class="cat-bar-icon">${c.icon}</span><div class="cat-bar-info"><div class="cat-bar-header"><span>${c.name}</span><span style="font-weight:600">€${c.total.toFixed(2)}</span></div><div class="cat-bar-track"><div class="cat-bar-fill" style="width:${(c.total / maxCat * 100)}%;background:${c.color}"></div></div></div></div>`).join("")}
+      ${catBreakdown.length > 0 ? `<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;padding-top:10px;margin-top:6px;border-top:1px solid var(--border)"><span>Totaal</span><span>€${totalSpent.toFixed(2)}</span></div>` : ''}
+    </div>
+    <div class="export-row">
+      <button class="btn-export-primary" onclick="exportYearlySummary()">📊 Export Jaaroverzicht (HTML)</button>
+      <button class="btn-export-secondary" onclick="exportYearlyCSV()">📁 Export Jaar (CSV)</button>
+    </div>`;
+}
+
+async function exportYearlySummary() {
+  const year = state.year;
+  const { totalBudget, totalSpent, subBudgets, catBreakdown } = await getYearlyStats(year);
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Jaaroverzicht ${year}</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',sans-serif;padding:40px;max-width:700px;margin:0 auto;color:#1a1a2e;background:#fff}h1{font-size:24px;margin-bottom:4px}h2{font-size:16px;margin:24px 0 12px;color:#6366f1;border-bottom:2px solid #6366f1;padding-bottom:4px}.sub{color:#666;font-size:13px;margin-bottom:24px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px}.card{background:#f8f9fa;border-radius:8px;padding:14px}.card .label{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:0.5px}.card .val{font-size:22px;font-weight:700;margin-top:2px}.green{color:#22c55e}.red{color:#ef4444}.purple{color:#6366f1}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #eee}th{background:#f1f5f9;font-size:12px;text-transform:uppercase;color:#666}.bar{height:8px;border-radius:4px;background:#e2e8f0}.bar-fill{height:100%;border-radius:4px;background:#6366f1}.footer{margin-top:32px;padding-top:16px;border-top:1px solid #eee;color:#999;font-size:11px}</style></head>
+<body><h1>📅 Jaaroverzicht ${year}</h1><p class="sub">Gegenereerd op ${new Date().toLocaleDateString('nl-NL')}</p>
+<h2>Budget Overzicht</h2><div class="grid"><div class="card"><div class="label">Totaal Budget</div><div class="val purple">€${totalBudget.toFixed(2)}</div></div><div class="card"><div class="label">Totaal Uitgaven</div><div class="val red">€${totalSpent.toFixed(2)}</div></div><div class="card"><div class="label">Resterend</div><div class="val ${(totalBudget-totalSpent)>=0?'green':'red'}">€${(totalBudget-totalSpent).toFixed(2)}</div></div></div>
+${subBudgets.filter(sb=>sb.budget>0).length>0?`<h2>Sub-budgetten</h2><div class="grid">${subBudgets.filter(sb=>sb.budget>0).map(sb=>`<div class="card"><div class="label">${sb.label}</div><div class="val ${(sb.budget-sb.spent)>=0?'green':'red'}">€${sb.spent.toFixed(2)} / €${sb.budget.toFixed(2)}</div></div>`).join('')}</div>`:''}
+<h2>Per Categorie</h2><table><tr><th>Categorie</th><th style="text-align:right">Bedrag</th><th style="width:120px">Aandeel</th></tr>${catBreakdown.map(c=>`<tr><td>${c.icon} ${c.name}</td><td style="text-align:right">€${c.total.toFixed(2)}</td><td><div class="bar"><div class="bar-fill" style="width:${totalSpent>0?(c.total/totalSpent*100):0}%"></div></div></td></tr>`).join("")}${catBreakdown.length>0?`<tr style="font-weight:700"><td>Totaal</td><td style="text-align:right">€${totalSpent.toFixed(2)}</td><td></td></tr>`:''}</table>
+<div class="footer">Expense Tracker · Jaaroverzicht ${year}</div></body></html>`;
+  download(html, 'text/html', `jaaroverzicht-${year}.html`);
+}
+
+async function exportYearlyCSV() {
+  const year = state.year;
+  const { totalBudget, totalSpent, subBudgets, catBreakdown, allTx } = await getYearlyStats(year);
+  const s = state.settings;
+  let csv = "Datum,Maand,Categorie,Omschrijving,Bedrag,Type,Mijn Aandeel\n";
+  csv += allTx.map(t => { const c = s.categories.find(x=>x.id===t.category); const d = new Date(t.date); return `${d.toLocaleDateString('nl-NL')},${MONTHS_NL[d.getMonth()]},"${c?c.name:t.category}","${(t.description||'').replace(/"/g,'""')}",${t.amount.toFixed(2)},${t.shared?'Gedeeld':'Persoonlijk'},${t.myShare!=null?t.myShare.toFixed(2):''}`; }).join("\n");
+  csv += `\n\n"=== JAAROVERZICHT ${year} ==="`;
+  csv += `\nTotaal Budget,,,"${totalBudget.toFixed(2)}"\nTotaal Uitgaven,,,"${totalSpent.toFixed(2)}"\nResterend,,,"${(totalBudget-totalSpent).toFixed(2)}"`;
+  if (subBudgets.filter(sb=>sb.budget>0).length>0) { csv += `\n\n"=== SUB-BUDGETTEN ==="\nLabel,Budget,Uitgaven,Resterend`; subBudgets.filter(sb=>sb.budget>0).forEach(sb=>{csv+=`\n"${sb.label}",${sb.budget.toFixed(2)},${sb.spent.toFixed(2)},${(sb.budget-sb.spent).toFixed(2)}`;}); }
+  csv += `\n\n"=== PER CATEGORIE ==="\nCategorie,Bedrag`; catBreakdown.forEach(c=>{csv+=`\n"${c.icon} ${c.name}",${c.total.toFixed(2)}`;});
+  download("\uFEFF"+csv,'text/csv;charset=utf-8',`jaaroverzicht-${year}.csv`);
+}
+
+// ============================================
+// BUDGET & LOANS RENDER
+// ============================================
+function renderBudget(spent, groceriesSpent, festivalsSpent) {
+  const md = state.monthData;
+  const tx = state.transactions;
+  const subBudgets = [];
+  const subBudgetKeys = Object.keys(md).filter(k => k.startsWith('subBudget_'));
+  subBudgetKeys.forEach(k => {
+    const id = k.replace('subBudget_', '');
+    const budget = md[k];
+    if (budget > 0) {
+      const assignedCats = (md.budgetCategories && md.budgetCategories[id]) || [];
+      const catSpent = tx.filter(t => assignedCats.includes(t.category)).reduce((a, t) => a + (t.shared && t.myShare != null ? t.myShare : t.amount), 0);
+      const label = md['subBudgetLabel_' + id] || id;
+      subBudgets.push({ id, label, budget, spent: catSpent });
+    }
+  });
+  if (md.budgetGroceries > 0 && !subBudgetKeys.includes('subBudget_groceries')) subBudgets.push({ id: 'groceries_legacy', label: '🛒 Boodschappen', budget: md.budgetGroceries, spent: groceriesSpent });
+  if (md.budgetFestivals > 0 && !subBudgetKeys.includes('subBudget_festivals')) subBudgets.push({ id: 'festivals_legacy', label: '🎉 Festivals', budget: md.budgetFestivals, spent: festivalsSpent });
+
+  let html = `<div style="font-size:13px;font-weight:600;color:var(--text2);margin-bottom:8px">Maandbudget</div><div class="budget-circles">`;
+  html += `<div>${drawCircle(90, 90, 70, spent, md.budget, 'big')}</div>`;
+  if (subBudgets.length > 0) {
+    html += `<div style="display:flex;flex-direction:column;gap:8px;justify-content:center">`;
+    subBudgets.forEach(sb => { html += `<div class="mini-circle-wrap">${drawCircle(50, 50, 38, sb.spent, sb.budget, 'small')}<div style="font-size:10px;color:var(--text3);margin-top:2px">${esc(sb.label)}</div></div>`; });
+    html += `</div>`;
+  }
+  html += `</div>`;
+  document.getElementById('budgetCircle').innerHTML = html;
+}
+
+function renderLoans(loanTotal) {
+  const ls = state.loans;
+  document.getElementById('loansPanel').innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <div style="font-size:13px;font-weight:600;color:var(--text2)">Leningen</div>
+      ${loanTotal > 0 ? `<div style="font-size:12px;color:var(--pink);font-weight:600">€${loanTotal.toLocaleString()}</div>` : ''}
+    </div>
+    ${ls.length === 0 ? '<div style="color:var(--text4);font-size:12px">Geen leningen. Voeg toe via Dev modus.</div>' : ''}
+    ${ls.map((l, i) => {
+      const pct = l.total > 0 ? ((l.total - l.remaining) / l.total * 100) : 0;
+      return `<div class="loan-card"><div class="loan-header"><span class="loan-name">${esc(l.name)}</span><span class="loan-amt">€${l.remaining.toLocaleString()} / €${l.total.toLocaleString()}</span></div><div class="loan-track"><div class="loan-fill" style="width:${pct}%"></div></div><div class="loan-monthly">${l.monthly > 0 ? `€${l.monthly}/maand` : ''}<button class="btn-sm" onclick="openEditLoan(${i})">✏️ Bewerk</button></div></div>`;
+    }).join("")}`;
+}
+
+// ============================================
+// TRANSACTION ACTIONS (now async)
+// ============================================
+function bindInputs() {
+  const fAmt = document.getElementById('fAmt'), fCat = document.getElementById('fCat'), fDesc = document.getElementById('fDesc'), fMs = document.getElementById('fMyShare');
+  if (fAmt) fAmt.oninput = e => state.amt = e.target.value;
+  if (fCat) fCat.onchange = e => state.cat = e.target.value;
+  if (fDesc) fDesc.oninput = e => state.desc = e.target.value;
+  if (fMs) fMs.oninput = e => state.myShare = e.target.value;
+}
+
+function toggleShared() { state.shared = !state.shared; render(); }
+
+async function addTx() {
+  if (!state.amt || !state.cat) return;
+  const tx = { id: Date.now(), amount: parseFloat(state.amt), category: state.cat, shared: state.shared, description: state.desc, myShare: state.shared && state.myShare ? parseFloat(state.myShare) : null, date: new Date().toISOString() };
+  state.transactions = [tx, ...state.transactions];
+  await saveTx(state.transactions);
+  state.amt = ""; state.cat = ""; state.shared = false; state.desc = ""; state.myShare = "";
+  render();
+}
+
+async function deleteTx(id) { state.transactions = state.transactions.filter(t => t.id !== id); await saveTx(state.transactions); render(); }
+
+function openEdit(id) {
+  const t = state.transactions.find(x => x.id === id);
+  if (!t) return;
+  state.editingTx = { ...t };
+  const cats = state.settings.categories;
+  document.getElementById('editContent').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Bedrag</div><input class="input-field" type="number" step="0.01" id="eAmt" value="${t.amount}"></div>
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Categorie</div><select class="input-field" id="eCat">${cats.map(c => `<option value="${c.id}" ${t.category === c.id ? 'selected' : ''}>${c.icon} ${c.name}</option>`).join("")}</select></div>
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Omschrijving</div><input class="input-field" id="eDesc" value="${esc(t.description || '')}"></div>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button class="btn-shared ${t.shared ? 'active' : ''}" onclick="toggleEditShared()">${t.shared ? '🤝 Gedeeld' : '👤 Persoonlijk'}</button>
+        <input class="input-field ${t.shared ? '' : 'disabled'}" style="width:150px" type="number" step="0.01" placeholder="Mijn aandeel (€)" id="eMyShare" value="${t.myShare != null ? t.myShare : ''}" ${t.shared ? '' : 'disabled'}>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button class="btn-primary" style="flex:1" onclick="saveEdit()">💾 Opslaan</button>
+        <button class="btn-danger" onclick="deleteTx(${t.id});closeEdit()">🗑️</button>
+      </div>
+    </div>`;
+  document.getElementById('editModal').classList.add('open');
+}
+
+function toggleEditShared() { state.editingTx.shared = !state.editingTx.shared; openEdit(state.editingTx.id); }
+
+async function saveEdit() {
+  const t = state.editingTx;
+  const amt = parseFloat(document.getElementById('eAmt').value);
+  const cat = document.getElementById('eCat').value;
+  const desc = document.getElementById('eDesc').value;
+  const ms = document.getElementById('eMyShare').value;
+  const idx = state.transactions.findIndex(x => x.id === t.id);
+  if (idx >= 0) {
+    state.transactions[idx] = { ...state.transactions[idx], amount: amt, category: cat, description: desc, shared: t.shared, myShare: t.shared && ms ? parseFloat(ms) : null };
+    await saveTx(state.transactions);
+  }
+  closeEdit(); render();
+}
+
+function closeEdit() { document.getElementById('editModal').classList.remove('open'); state.editingTx = null; }
+
+// Loans
+function openEditLoan(i) {
+  const l = state.loans[i]; if (!l) return;
+  state.editingLoan = i;
+  document.getElementById('editLoanContent').innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Naam</div><input class="input-field" id="elName" value="${esc(l.name)}"></div>
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Totaal bedrag</div><input class="input-field" type="number" id="elTotal" value="${l.total}"></div>
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Resterend</div><input class="input-field" type="number" id="elRem" value="${l.remaining}"></div>
+      <div><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Maandelijks (€/mnd)</div><input class="input-field" type="number" id="elMo" value="${l.monthly}"></div>
+      <button class="btn-primary" onclick="saveEditLoan()">💾 Opslaan</button>
+    </div>`;
+  document.getElementById('editLoanModal').classList.add('open');
+}
+
+async function saveEditLoan() {
+  const i = state.editingLoan;
+  state.loans[i] = { name: document.getElementById('elName').value, total: parseFloat(document.getElementById('elTotal').value)||0, remaining: parseFloat(document.getElementById('elRem').value)||0, monthly: parseFloat(document.getElementById('elMo').value)||0 };
+  await saveLoans(state.loans); closeEditLoan(); render();
+}
+
+function closeEditLoan() { document.getElementById('editLoanModal').classList.remove('open'); state.editingLoan = null; }
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+// ============================================
+// DEV MODE
+// ============================================
+function renderDev() {
+  const s = state.settings, md = state.monthData, ls = state.loans;
+  document.getElementById('devContent').innerHTML = `
+    <div class="dev-section"><div class="dev-label">Budget deze maand (${MONTHS_NL[state.month]})</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <div style="flex:1"><div style="font-size:11px;color:var(--text3);margin-bottom:4px">Totaal budget</div>
+          <input class="input-field" type="number" value="${md.budget}" onchange="updateMonthField('budget',this.value)"></div>
+        <div style="flex:1"><div style="font-size:11px;color:var(--text3);margin-bottom:4px">🛒 Boodschappen</div>
+          <input class="input-field" type="number" value="${md.budgetGroceries || ''}" placeholder="0 = uit" onchange="updateMonthField('budgetGroceries',this.value)"></div>
+        <div style="flex:1"><div style="font-size:11px;color:var(--text3);margin-bottom:4px">🎉 Festivals</div>
+          <input class="input-field" type="number" value="${md.budgetFestivals || ''}" placeholder="0 = uit" onchange="updateMonthField('budgetFestivals',this.value)"></div>
+      </div>
+    </div>
+
+    <div class="dev-section"><div class="dev-label">Inkomen deze maand</div>
+      ${md.incomes.map((inc, i) => `<div class="dev-item"><span>${esc(inc.name)}: €${inc.amount.toFixed(2)}</span><div style="display:flex;gap:4px"><button class="btn-sm" onclick="editIncome(${i})">✏️</button>${md.incomes.length > 1 ? `<button class="tx-del" onclick="removeIncome(${i})">✕</button>` : ''}</div></div>`).join("")}
+      <div class="dev-row">
+        <input class="input-field" style="flex:2" placeholder="Naam (bijv. Bijbaan)" id="dIncName">
+        <input class="input-field" style="flex:1" placeholder="€" type="number" id="dIncAmt">
+        <button class="btn-add" onclick="addIncome()">+</button>
+      </div>
+      ${md.incomes.length > 0 ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-sm" style="flex:1;padding:8px" onclick="copyIncomeToNextMonth()">📋 Kopieer inkomen → ${MONTHS_NL[state.month === 11 ? 0 : state.month + 1]}</button></div>` : ''}
+    </div>
+
+    <div class="dev-section"><div class="dev-label">Giften deze maand</div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Tellen mee bij inkomen, maar worden apart getoond</div>
+      ${md.gifts.map((g, i) => `<div class="dev-item"><span>${esc(g.name)}: €${g.amount.toFixed(2)}</span><button class="tx-del" onclick="removeGift(${i})">✕</button></div>`).join("")}
+      <div class="dev-row">
+        <input class="input-field" style="flex:2" placeholder="Naam (bijv. Verjaardag)" id="dGiftName">
+        <input class="input-field" style="flex:1" placeholder="€" type="number" id="dGiftAmt">
+        <button class="btn-add" onclick="addGift()">+</button>
+      </div>
+    </div>
+
+    <div class="dev-section"><div class="dev-label">Categorieën</div>
+      <div style="display:flex;flex-wrap:wrap;margin-bottom:10px">${s.categories.map((c, i) => `<span class="cat-chip">${c.icon} ${c.name}<button onclick="removeCat(${i})">✕</button></span>`).join("")}</div>
+      <div class="dev-row">
+        <input class="input-field" style="width:50px;text-align:center;font-size:16px" id="dCatIcon" value="📦">
+        <input class="input-field" style="flex:1" placeholder="Naam" id="dCatName">
+        <button class="btn-add" onclick="addCat()">+</button>
+      </div>
+    </div>
+
+    <div class="dev-section"><div class="dev-label">Vaste Lasten (${MONTHS_NL[state.month]})</div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Per maand instelbaar</div>
+      ${(md.fixedExpenses || []).map((f, i) => `<div class="dev-item"><span>${f.name} · €${f.amount}</span><button class="tx-del" onclick="removeFixed(${i})">✕</button></div>`).join("")}
+      <div class="dev-row">
+        <input class="input-field" style="flex:2" placeholder="Naam" id="dFixName">
+        <input class="input-field" style="flex:1" placeholder="€" type="number" id="dFixAmt">
+        <button class="btn-add" onclick="addFixed()">+</button>
+      </div>
+      ${(md.fixedExpenses || []).length > 0 ? `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn-sm" style="flex:1;padding:8px" onclick="copyFixedToNextMonth()">📋 Kopieer vaste lasten → ${MONTHS_NL[state.month === 11 ? 0 : state.month + 1]}</button></div>` : ''}
+    </div>
+
+    <div class="dev-section"><div class="dev-label">Sub-budgetten</div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Maak extra budget cirkels en wijs categorieën toe</div>
+      ${Object.keys(md).filter(k => k.startsWith('subBudget_')).map(k => {
+        const id = k.replace('subBudget_', '');
+        const label = md['subBudgetLabel_' + id] || id;
+        const assignedCats = (md.budgetCategories && md.budgetCategories[id]) || [];
+        return `<div style="background:rgba(255,255,255,0.03);border-radius:8px;padding:10px;margin-bottom:8px;border:1px solid var(--border)">
+          <div class="dev-item" style="border:none;padding:0;margin-bottom:6px"><span style="font-weight:600">${esc(label)} · €${md[k]}</span><button class="tx-del" onclick="removeSubBudget('${id}')">✕</button></div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:4px">Categorieën:</div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px">${s.categories.map(c => {
+            const checked = assignedCats.includes(c.id);
+            return `<label style="display:flex;align-items:center;gap:4px;font-size:12px;color:${checked?'var(--text)':'var(--text3)'};background:${checked?'rgba(99,102,241,0.15)':'rgba(255,255,255,0.04)'};padding:4px 8px;border-radius:6px;cursor:pointer;border:1px solid ${checked?'rgba(99,102,241,0.3)':'var(--border)'}"><input type="checkbox" ${checked?'checked':''} onchange="toggleBudgetCat('${id}','${c.id}',this.checked)" style="accent-color:var(--accent)"> ${c.icon} ${c.name}</label>`;
+          }).join('')}</div></div>`;
+      }).join('')}
+      <div class="dev-row">
+        <input class="input-field" style="flex:2" placeholder="Label (bijv. Boodschappen)" id="dSubBudgetLabel">
+        <input class="input-field" style="flex:1" placeholder="€ Budget" type="number" id="dSubBudgetAmt">
+        <button class="btn-add" onclick="addSubBudget()">+</button>
+      </div>
+    </div>
+
+    <div class="dev-section"><div class="dev-label">Leningen</div>
+      ${ls.map((l, i) => `<div class="dev-item"><span>${l.name} · €${l.remaining.toLocaleString()} / €${l.total.toLocaleString()}</span><div style="display:flex;gap:4px"><button class="btn-sm" onclick="toggleDev();openEditLoan(${i})">✏️</button><button class="tx-del" onclick="removeLoan(${i})">✕</button></div></div>`).join("")}
+      <div class="dev-row">
+        <input class="input-field" style="flex:2 1 120px" placeholder="Naam" id="dLoanName">
+        <input class="input-field" style="flex:1 1 80px" placeholder="Totaal" type="number" id="dLoanTotal">
+        <input class="input-field" style="flex:1 1 80px" placeholder="Resterend" type="number" id="dLoanRem">
+        <input class="input-field" style="flex:1 1 70px" placeholder="€/mnd" type="number" id="dLoanMo">
+        <button class="btn-add" onclick="addLoan()">+</button>
+      </div>
+    </div>
+
+    <div class="dev-section"><div class="dev-label" style="color:var(--red)">Data Management</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn-danger" onclick="if(confirm('Alle transacties van deze maand wissen?')){saveTx([]);state.transactions=[];render();renderDev();}">🗑️ Wis maand</button>
+      </div>
+    </div>`;
+}
+
+// Dev mode actions (all async now)
+async function updateMonthField(k, v) { const md = { ...state.monthData }; md[k] = parseFloat(v) || 0; await saveMonthData(md); render(); }
+
+async function addIncome() {
+  const name = document.getElementById('dIncName').value, amt = document.getElementById('dIncAmt').value;
+  if (!name || !amt) return;
+  await saveMonthData({ ...state.monthData, incomes: [...state.monthData.incomes, { name, amount: parseFloat(amt) }] }); renderDev(); render();
+}
+async function removeIncome(i) { const inc = [...state.monthData.incomes]; inc.splice(i, 1); await saveMonthData({ ...state.monthData, incomes: inc }); renderDev(); render(); }
+async function editIncome(i) {
+  const inc = state.monthData.incomes[i];
+  const newName = prompt("Naam:", inc.name); if (newName === null) return;
+  const newAmt = prompt("Bedrag:", inc.amount); if (newAmt === null) return;
+  const incomes = [...state.monthData.incomes]; incomes[i] = { name: newName, amount: parseFloat(newAmt) || 0 };
+  await saveMonthData({ ...state.monthData, incomes }); renderDev(); render();
+}
+
+async function addGift() {
+  const name = document.getElementById('dGiftName').value, amt = document.getElementById('dGiftAmt').value;
+  if (!name || !amt) return;
+  await saveMonthData({ ...state.monthData, gifts: [...(state.monthData.gifts || []), { name, amount: parseFloat(amt) }] }); renderDev(); render();
+}
+async function removeGift(i) { const gifts = [...state.monthData.gifts]; gifts.splice(i, 1); await saveMonthData({ ...state.monthData, gifts }); renderDev(); render(); }
+
+async function removeCat(i) { const cats = [...state.settings.categories]; cats.splice(i, 1); await saveSettings({ ...state.settings, categories: cats }); renderDev(); render(); }
+async function addCat() {
+  const name = document.getElementById('dCatName').value, icon = document.getElementById('dCatIcon').value;
+  if (!name) return;
+  await saveSettings({ ...state.settings, categories: [...state.settings.categories, { id: name.toLowerCase().replace(/\s/g, '-'), name, icon, color: '#6366f1' }] }); renderDev(); render();
+}
+
+async function removeFixed(i) { const f = [...(state.monthData.fixedExpenses || [])]; f.splice(i, 1); await saveMonthData({ ...state.monthData, fixedExpenses: f }); renderDev(); render(); }
+async function addFixed() {
+  const name = document.getElementById('dFixName').value, amt = document.getElementById('dFixAmt').value;
+  if (!name || !amt) return;
+  await saveMonthData({ ...state.monthData, fixedExpenses: [...(state.monthData.fixedExpenses || []), { name, amount: parseFloat(amt) }] }); renderDev(); render();
+}
+
+async function copyFixedToNextMonth() {
+  const nextMonth = state.month === 11 ? 0 : state.month + 1;
+  const nextYear = state.month === 11 ? state.year + 1 : state.year;
+  const nextMd = await dbLoadMonthData(nextYear, nextMonth);
+  nextMd.fixedExpenses = JSON.parse(JSON.stringify(state.monthData.fixedExpenses || []));
+  await dbSaveMonthData(nextYear, nextMonth, nextMd);
+  alert(`Vaste lasten gekopieerd naar ${MONTHS_NL[nextMonth]} ${nextYear}!`);
+}
+
+async function copyIncomeToNextMonth() {
+  const nextMonth = state.month === 11 ? 0 : state.month + 1;
+  const nextYear = state.month === 11 ? state.year + 1 : state.year;
+  const nextMd = await dbLoadMonthData(nextYear, nextMonth);
+  nextMd.incomes = JSON.parse(JSON.stringify(state.monthData.incomes || []));
+  await dbSaveMonthData(nextYear, nextMonth, nextMd);
+  alert(`Inkomen gekopieerd naar ${MONTHS_NL[nextMonth]} ${nextYear}!`);
+}
+
+async function addSubBudget() {
+  const label = document.getElementById('dSubBudgetLabel').value, amt = document.getElementById('dSubBudgetAmt').value;
+  if (!label || !amt) return;
+  const id = label.toLowerCase().replace(/\s/g, '-') + '_' + Date.now();
+  const md = { ...state.monthData }; md['subBudget_' + id] = parseFloat(amt); md['subBudgetLabel_' + id] = label;
+  if (!md.budgetCategories) md.budgetCategories = {}; md.budgetCategories[id] = [];
+  await saveMonthData(md); renderDev(); render();
+}
+async function removeSubBudget(id) {
+  const md = { ...state.monthData }; delete md['subBudget_' + id]; delete md['subBudgetLabel_' + id];
+  if (md.budgetCategories) delete md.budgetCategories[id];
+  await saveMonthData(md); renderDev(); render();
+}
+async function toggleBudgetCat(budgetId, catId, checked) {
+  const md = { ...state.monthData };
+  if (!md.budgetCategories) md.budgetCategories = {};
+  if (!md.budgetCategories[budgetId]) md.budgetCategories[budgetId] = [];
+  if (checked) { if (!md.budgetCategories[budgetId].includes(catId)) md.budgetCategories[budgetId].push(catId); }
+  else { md.budgetCategories[budgetId] = md.budgetCategories[budgetId].filter(c => c !== catId); }
+  await saveMonthData(md); renderDev(); render();
+}
+
+async function removeLoan(i) { const l = [...state.loans]; l.splice(i, 1); await saveLoans(l); renderDev(); render(); }
+async function addLoan() {
+  const name = document.getElementById('dLoanName').value, total = document.getElementById('dLoanTotal').value, rem = document.getElementById('dLoanRem').value, mo = document.getElementById('dLoanMo').value;
+  if (!name || !total) return;
+  await saveLoans([...state.loans, { name, total: parseFloat(total), remaining: parseFloat(rem) || parseFloat(total), monthly: parseFloat(mo) || 0 }]); renderDev(); render();
+}
+
+// Exports
+function exportSummary() {
+  const { totalSpent, fixedTotal, totalIncome, totalGifts, allSpent, loanTotal, sharedTotal, personalTotal, myShareTotal, catBreakdown } = getStats();
+  const s = state.settings, tx = state.transactions, ls = state.loans, md = state.monthData;
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Expense Summary - ${MONTHS_NL[state.month]} ${state.year}</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI',sans-serif;padding:40px;max-width:700px;margin:0 auto;color:#1a1a2e;background:#fff}h1{font-size:24px;margin-bottom:4px}h2{font-size:16px;margin:24px 0 12px;color:#6366f1;border-bottom:2px solid #6366f1;padding-bottom:4px}.sub{color:#666;font-size:13px;margin-bottom:24px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}.card{background:#f8f9fa;border-radius:8px;padding:14px}.card .label{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:0.5px}.card .val{font-size:22px;font-weight:700;margin-top:2px}.green{color:#22c55e}.red{color:#ef4444}.purple{color:#6366f1}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #eee}th{background:#f1f5f9;font-size:12px;text-transform:uppercase;color:#666}.bar{height:8px;border-radius:4px;background:#e2e8f0}.bar-fill{height:100%;border-radius:4px;background:#6366f1}.footer{margin-top:32px;padding-top:16px;border-top:1px solid #eee;color:#999;font-size:11px}.gift{color:#ca8a04;font-size:11px}</style></head>
+<body><h1>💰 Expense Summary</h1><p class="sub">${MONTHS_NL[state.month]} ${state.year} · Gegenereerd op ${new Date().toLocaleDateString('nl-NL')}</p>
+<h2>Inkomen</h2><table><tr><th>Bron</th><th style="text-align:right">Bedrag</th></tr>${md.incomes.map(i => `<tr><td>${i.name}</td><td style="text-align:right">€${i.amount.toFixed(2)}</td></tr>`).join("")}${md.gifts.map(g => `<tr><td>${g.name} <span class="gift">(Gift)</span></td><td style="text-align:right">€${g.amount.toFixed(2)}</td></tr>`).join("")}<tr style="font-weight:700"><td>Totaal</td><td style="text-align:right">€${(totalIncome+totalGifts).toFixed(2)}</td></tr></table>
+<h2>Overzicht</h2><div class="grid"><div class="card"><div class="label">Inkomen</div><div class="val green">€${(totalIncome+totalGifts).toFixed(2)}</div></div><div class="card"><div class="label">Vaste lasten</div><div class="val">€${fixedTotal.toFixed(2)}</div></div><div class="card"><div class="label">Variabele uitgaven</div><div class="val">€${totalSpent.toFixed(2)}</div></div><div class="card"><div class="label">Netto resultaat</div><div class="val ${(totalIncome+totalGifts-allSpent)>=0?'green':'red'}">€${(totalIncome+totalGifts-allSpent).toFixed(2)}</div></div></div>
+<div class="footer">Expense Tracker · Executive Summary</div></body></html>`;
+  download(html, 'text/html', `expense-summary-${state.year}-${String(state.month + 1).padStart(2, '0')}.html`);
+}
+
+function exportCSV() {
+  const { totalSpent, fixedTotal, totalIncome, totalGifts, allSpent } = getStats();
+  const s = state.settings, tx = state.transactions, ls = state.loans, md = state.monthData;
+  let csv = "Datum,Categorie,Omschrijving,Bedrag,Type,Mijn Aandeel\n";
+  csv += tx.map(t => { const c = s.categories.find(x=>x.id===t.category); return `${new Date(t.date).toLocaleDateString('nl-NL')},"${c?c.name:t.category}","${(t.description||'').replace(/"/g,'""')}",${t.amount.toFixed(2)},${t.shared?'Gedeeld':'Persoonlijk'},${t.myShare!=null?t.myShare.toFixed(2):''}`; }).join("\n");
+  csv += `\n\n"=== SAMENVATTING ==="\nInkomen,,,"${(totalIncome+totalGifts).toFixed(2)}"\nVaste Lasten,,,"${fixedTotal.toFixed(2)}"\nVariabele Uitgaven,,,"${totalSpent.toFixed(2)}"\nNetto Resultaat,,,"${(totalIncome+totalGifts-allSpent).toFixed(2)}"`;
+  csv += `\n\n"=== INKOMEN ==="\nBron,Bedrag,Type\n${md.incomes.map(i=>`"${i.name}",${i.amount.toFixed(2)},Inkomen`).join("\n")}`;
+  if (md.gifts.length) csv += `\n${md.gifts.map(g=>`"${g.name}",${g.amount.toFixed(2)},Gift`).join("\n")}`;
+  if ((md.fixedExpenses||[]).length) csv += `\n\n"=== VASTE LASTEN ==="\nNaam,Bedrag\n${md.fixedExpenses.map(f=>`"${f.name}",${f.amount.toFixed(2)}`).join("\n")}`;
+  download("\uFEFF"+csv,'text/csv;charset=utf-8',`expenses-${state.year}-${String(state.month+1).padStart(2,'0')}.csv`);
+}
+
+function download(content, type, filename) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type })); a.download = filename; a.click(); }
+
+init();
+</script>
+</body>
+</html>
